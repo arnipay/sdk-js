@@ -59,12 +59,18 @@ app.post('/webhook', express.raw({ type: 'application/json' }), async (req, res)
     await arni.webhook('WEBHOOK_SECRET').handle(req, (event) => {
       if (event.isPaid()) {
         // payment.completed only. A refund is payment.refunded or payment.refund_pending.
-        // event.get('reference') — same reference you set on create
-        console.log('Paid:', event.get('payment_id'), event.get('amount'));
+        console.log('Paid:', event.get('id'), event.get('amount'));
+        console.log('Link:', event.get('link_id'));       // string | null
+        console.log('Reference:', event.get('reference')); // string | null, set when the link was created
       }
 
-      if (event.getType() === 'payment.refunded') {
-        // event.get('status') is "refunded" or "auto_refunded"
+      if (event.isFailed()) {
+        // payment.failed / payment.cancelled / payment.expired: this attempt did not pay.
+        // The shopper may retry the same link, which creates a new payment.
+      }
+
+      if (event.isRefunded()) {
+        // payment.refunded; event.get('status') is "refunded" or "auto_refunded"
       }
     });
     res.sendStatus(200);
@@ -149,10 +155,57 @@ The gateway can send real-time notifications when payment events occur. Configur
 
 Webhook requests use the same canonical string and headers as API requests, plus `X-Webhook-ID`.
 
-- Real-time notifications (completed, failed, pending)
+- Real-time notifications for payment status changes (paid, failed, cancelled, expired, refunds, voids, chargebacks)
 - HMAC-SHA256 verification using the canonical string
 - Configurable retries
 - Detailed event payloads
+
+### Webhook payload
+
+```json
+{
+  "event": "payment.completed",
+  "data": {
+    "id": 12345,
+    "payment_id": 12345,
+    "link_id": "550e8400-e29b-41d4-a716-446655440000",
+    "amount": 150000,
+    "status": "paid",
+    "payment_method": "qr",
+    "payment_date": "2025-03-10T15:30:40.000000Z",
+    "reference": "ORDER-1001"
+  },
+  "timestamp": 1741620645,
+  "commerce_id": 456
+}
+```
+
+- `timestamp` is Unix time in seconds (integer). Signature verification uses the `X-Timestamp` header, not this field.
+- `id` and `payment_id` are integers and refer to the same payment.
+- `link_id`, `payment_date` and `reference` can be `null`.
+- `amount` is in guaraníes (integer).
+
+### Webhook events
+
+| Event | `data.status` | Meaning |
+|-------|---------------|---------|
+| `payment.completed` | `paid` | Payment collected. The only event where `isPaid()` is true. |
+| `payment.pending` | `created` / `pending` | Payment created, not yet resolved. |
+| `payment.failed` | `failed` | Attempt failed. Final for that attempt; shopper may retry the link. |
+| `payment.cancelled` | `cancelled` | Attempt cancelled. Final for that attempt. |
+| `payment.expired` | `expired` | Attempt expired. Final for that attempt. |
+| `payment.refund_pending` | `pending_refund` | Refund requested, not yet completed. |
+| `payment.refunded` | `refunded` / `auto_refunded` | Payment refunded. |
+| `payment.void_pending` | `pending_void` | Void requested, not yet completed. |
+| `payment.voided` | `voided` | Payment voided. |
+| `payment.chargeback_pending` | `pending_chargeback` | Chargeback in progress. |
+
+Helpers on `WebhookEvent`:
+
+- `isPaid()`: `true` only for `payment.completed`.
+- `isFailed()`: `true` for `payment.failed`, `payment.cancelled` and `payment.expired`.
+- `isRefunded()`: `true` for `payment.refunded`.
+- `getType()`: the event name. Unknown names are returned as-is and do not throw.
 
 See [Webhook configuration](https://github.com/arnipay/gateway-documentation/blob/main/payment-links.md#webhook-notifications) and [webhook examples](https://github.com/arnipay/gateway-documentation/blob/main/payment-links-examples.md#webhook-examples) in the API documentation.
 
