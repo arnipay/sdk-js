@@ -1,14 +1,20 @@
 export interface WebhookEventData {
-  link_id?: string;
-  payment_id?: string;
-  status?: string;
-  payment_method?: string;
-  amount?: number;
-  reference?: string;
-  payment_details?: {
-    payment_date: string;
-    [key: string]: unknown;
-  };
+  /** Transaction id (integer). Same value as `payment_id`. */
+  id: number;
+  /** Payment id (integer). */
+  payment_id: number;
+  /** Payment link UUID, or null when the payment is not tied to a link. */
+  link_id: string | null;
+  /** Amount in guaraníes (integer). */
+  amount: number;
+  /** Payment status, e.g. `paid`, `refunded`, `failed`. */
+  status: string;
+  /** Payment method code, e.g. `qr`, `tigo`, `personal`, `cash`, `wally`. */
+  payment_method: string;
+  /** ISO 8601 date of the payment, or null. */
+  payment_date: string | null;
+  /** Merchant reference set when the link/payment was created, or null. */
+  reference: string | null;
   [key: string]: unknown;
 }
 
@@ -23,10 +29,13 @@ export type WebhookEventType =
   | 'payment.voided'
   | 'payment.void_pending'
   | 'payment.chargeback_pending'
-  | string;
+  | (string & {});
 
 export interface WebhookEventPayload {
   event: WebhookEventType;
-  timestamp: string;
+  /** Unix timestamp in seconds (integer). */
+  timestamp: number;
   data: WebhookEventData;
+  /** Commerce (store) id that owns the payment. */
+  commerce_id: number;
 }

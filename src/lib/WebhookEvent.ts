@@ -1,4 +1,4 @@
-import { WebhookEventData, WebhookEventPayload } from '../interfaces';
+import { WebhookEventData, WebhookEventPayload, WebhookEventType } from '../interfaces';
 
 /**
  * Typed helper around a webhook payload with convenience accessors.
@@ -10,15 +10,16 @@ export class WebhookEvent {
     this.payload = payload;
   }
 
-  public getType(): string {
+  public getType(): WebhookEventType {
     return this.payload.event;
   }
 
-  public get type(): string {
+  public get type(): WebhookEventType {
     return this.getType();
   }
 
-  public get timestamp(): string {
+  /** Unix timestamp in seconds. */
+  public get timestamp(): number {
     return this.payload.timestamp;
   }
 
@@ -32,6 +33,23 @@ export class WebhookEvent {
    */
   public isPaid(): boolean {
     return this.getType() === 'payment.completed';
+  }
+
+  /**
+   * True for attempts that did not pay: `payment.failed`, `payment.cancelled`, `payment.expired`.
+   * These are final for that attempt; the shopper may retry the same link, which creates a new payment.
+   */
+  public isFailed(): boolean {
+    const type = this.getType();
+    return type === 'payment.failed' || type === 'payment.cancelled' || type === 'payment.expired';
+  }
+
+  /**
+   * True for `payment.refunded` (includes automatic refunds).
+   * Use `getType()` to tell apart `payment.refund_pending`.
+   */
+  public isRefunded(): boolean {
+    return this.getType() === 'payment.refunded';
   }
 
   /**
